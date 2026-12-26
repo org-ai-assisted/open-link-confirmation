@@ -26,7 +26,6 @@ source "${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/strings.bsh
 
 default_if_empty OPEN_LINK_CONFIRMATION_COUNTER ""
 default_if_empty OPEN_LINK_CONFIRMATION_MAXIMUM ""
-default_if_empty extra_long_link ""
 default_if_empty in_sysmaint_mode ""
 default_if_empty input_object_original ""
 default_if_empty input_object_html ""
@@ -34,6 +33,7 @@ default_if_empty input_type ""
 default_if_empty is_file ""
 default_if_empty link_confirmation_for_files ""
 default_if_empty link_confirmation_for_links ""
+default_if_empty long_link_note ""
 default_if_empty link_confirmation_vm_open_tool ""
 default_if_empty open_in_tool_bin ""
 default_if_empty open_in_tool_bin_name ""
@@ -146,8 +146,12 @@ preparation() {
    ## the message below the maximum length of a command line argument.
    trim="10000"
    input_object_html="$("${OPEN_LINK_CONFIRMATION_PATH:-}"/usr/libexec/open-link-confirmation/link-to-html "${input_object_original:0:trim}")"
+   ## Stands above the address: a long address, for example one with many
+   ## spaces, can move its real host name below the end of the window.
    if [ "${#input_object_original}" -gt "${trim}" ]; then
-      extra_long_link="<p><b>Note</b>: The address is too long, so only the first <u>${trim}</u> characters are shown.</p>"
+      long_link_note="<b>WARNING</b>: This address is too long to show. Only the first ${trim} of ${#input_object_original} bytes follow.<br>"
+   elif [ "${#input_object_original}" -gt 500 ]; then
+      long_link_note="<b>WARNING</b>: This address is ${#input_object_original} bytes long. Scroll down and read all of it.<br>"
    fi
 
    if [ -f "${input_object_original}" ]; then
@@ -263,9 +267,7 @@ qubes_redirect() {
    button="ok"
    msg="\
 <p>The following <u>${input_type}</u> could not be opened.</p>
-
-<p><code><blockquote>${input_object_html}${extra_long_link}</blockquote></code></p>
-
+<blockquote>${long_link_note}<code>${input_object_html}</code></blockquote>
 <p>Please copy the link to the Workstation and open it there.</p>
 <p>Use ${tb_title} under Workstation to browse the internet.</p>
 
@@ -284,9 +286,7 @@ sysmaint_redirect() {
    button="ok"
    msg="\
 <p>The following <u>${input_type}</u> could not be opened.</p>
-
-<p><code><blockquote>${input_object_html}${extra_long_link}</blockquote></code></p>
-
+<blockquote>${long_link_note}<code>${input_object_html}</code></blockquote>
 <p>For security reasons, opening links while booted in '<code>PERSISTENT Mode | SYSMAINT Session</code>' is not supported.</p>
 <p>Ensure a suitable web browser is installed, then reboot into '<code>PERSISTENT Mode | USER Session</code>' or '<code>LIVE Mode | USER Session</code>' to browse the Web.</p>"
    "${MSGCOLLECTOR_PATH:-}"/usr/libexec/msgcollector/generic_gui_message.py "error" "${title}" "${msg}" "${question}" "${button}"
@@ -360,7 +360,7 @@ workstation() {
    if [ "${open_in_tool_bin_name_readlink}" = "${self_readlink}" ]; then
       title="Link Confirm Open ERROR"
       msg="<p>The following <b>${input_type}</b> cannot be opened in <u>${open_in_tool_bin_name}</u>, because no browser is installed, that supports open-link-confirmation.</p>
-<p><code><blockquote>${input_object_html}${extra_long_link}</blockquote></code></p>"
+<blockquote>${long_link_note}<code>${input_object_html}</code></blockquote>"
       question=""
       button="ok"
       "${MSGCOLLECTOR_PATH:-}"/usr/libexec/msgcollector/generic_gui_message.py "error" "${title}" "${msg}" "${question}" "${button}"
@@ -390,7 +390,7 @@ workstation() {
    title="Confirm Open"
    msg="<p>The following <b>${input_type}</b> will be opened in <u>${open_in_tool_bin_name}</u>.</p>
 ${careful_text}
-<p><code><blockquote>${input_object_html}${extra_long_link}</blockquote></code></p>"
+<blockquote>${long_link_note}<code>${input_object_html}</code></blockquote>"
    question="Continue?"
    button="yesno"
    return 0

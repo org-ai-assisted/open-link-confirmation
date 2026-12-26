@@ -6,8 +6,8 @@ accidental or unsafe link openings.
 
 Integrates with msgcollector to display graphical confirmation and error
 dialogs. Shows the exact address: HTML is displayed as text, and control and
-non-ASCII characters are percent-encoded. Only the first 10000 characters are
-shown.
+non-ASCII characters are percent-encoded. Only the first 10000 bytes are
+shown. A warning is shown above a long address.
 
 Detects execution context:
 * On Kicksecure and Whonix-Workstation systems, links can be opened after
