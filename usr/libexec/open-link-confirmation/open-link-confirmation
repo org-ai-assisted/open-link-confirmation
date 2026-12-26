@@ -24,13 +24,12 @@ export LC_ALL=C
 # shellcheck source=../../../../helper-scripts/usr/libexec/helper-scripts/strings.bsh
 source "${HELPER_SCRIPTS_PATH:-}"/usr/libexec/helper-scripts/strings.bsh
 
-default_if_empty EDITOR ""
 default_if_empty OPEN_LINK_CONFIRMATION_COUNTER ""
 default_if_empty OPEN_LINK_CONFIRMATION_MAXIMUM ""
 default_if_empty extra_long_link ""
 default_if_empty in_sysmaint_mode ""
 default_if_empty input_object_original ""
-default_if_empty input_object_stripped_and_trimmed ""
+default_if_empty input_object_html ""
 default_if_empty input_type ""
 default_if_empty is_file ""
 default_if_empty link_confirmation_for_files ""
@@ -40,7 +39,6 @@ default_if_empty open_in_tool_bin ""
 default_if_empty open_in_tool_bin_name ""
 default_if_empty open_in_tool_bin_name_readlink ""
 default_if_empty open_in_tool_extra_opts ""
-default_if_empty qubes_detected ""
 default_if_empty qubes_type ""
 default_if_empty skip_open_link_confirmation ""
 default_if_empty tb_title ""
@@ -67,13 +65,13 @@ Debugging information:
 BASH_COMMAND: <code>$(sanitize-string -- 255 "${BASH_COMMAND}" || true)</code>
 exit_code: <code>${exit_code}</code>"
 
-   error_message="$(/usr/libexec/msgcollector/br_add.py "${error_message}")"
+   error_message="$("${MSGCOLLECTOR_PATH:-}"/usr/libexec/msgcollector/br_add.py "${error_message}")"
 
    error_title="open-link-confirmation bug"
    error_question=""
    error_button="ok"
    error_body="<p>${error_message}</p>"
-   /usr/libexec/msgcollector/generic_gui_message.py "error" "${error_title}" "${error_body}" "${error_question}" "${error_button}" || true
+   "${MSGCOLLECTOR_PATH:-}"/usr/libexec/msgcollector/generic_gui_message.py "error" "${error_title}" "${error_body}" "${error_question}" "${error_button}" || true
 
    exit 1
 }
@@ -114,7 +112,7 @@ source_config() {
 }
 
 preparation() {
-   local trim input_object_string_length
+   local trim
 
    ## Infinite loop protection. Don't allow a situation where one invocation is
    ## considered an infinite loop.
@@ -130,7 +128,7 @@ preparation() {
       msg="<p>Recursively called more than ${OPEN_LINK_CONFIRMATION_MAXIMUM} times, maybe because no browser is installed, that supports open-link-confirmation.</p>"
       question=""
       button="ok"
-      /usr/libexec/msgcollector/generic_gui_message.py "error" "${title}" "${msg}" "${question}" "${button}"
+      "${MSGCOLLECTOR_PATH:-}"/usr/libexec/msgcollector/generic_gui_message.py "error" "${title}" "${msg}" "${question}" "${button}"
       exit 211
    fi
 
@@ -144,14 +142,11 @@ preparation() {
 
    input_object_original="$*"
 
-   trim="128"
-
-   input_object_string_length="${#input_object_original}"
-
-   ## Trim input_object_original to 128 characters and sanitize.
-   input_object_stripped_and_trimmed="$(sanitize-string -- "${trim}" "${input_object_original}")"
-
-   if [ "${input_object_string_length}" -gt "${trim}" ]; then
+   ## The user may have to copy the address, so show it exactly. The limit keeps
+   ## the message below the maximum length of a command line argument.
+   trim="10000"
+   input_object_html="$("${OPEN_LINK_CONFIRMATION_PATH:-}"/usr/libexec/open-link-confirmation/link-to-html "${input_object_original:0:trim}")"
+   if [ "${#input_object_original}" -gt "${trim}" ]; then
       extra_long_link="<p><b>Note</b>: The address is too long, so only the first <u>${trim}</u> characters are shown.</p>"
    fi
 
@@ -164,7 +159,6 @@ preparation() {
    fi
 
    if has qubesdb-read; then
-      qubes_detected=true
       ## Overwrite with '|| true' since 'qubesdb-read /type' is only available in
       ## Qubes R4.0 and above.
       qubes_type="$(qubesdb-read /type)" || true
@@ -180,7 +174,7 @@ preparation() {
 gateway() {
    local open_in_tool_exit_code
 
-   if [ ! "${EDITOR}" = "" ]; then
+   if [ -n "${EDITOR:-}" ]; then
       open_in_tool_bin="${EDITOR}"
       open_in_tool_bin_name="\$EDITOR ${EDITOR}"
    ## What other useful condition could we check to determine the default editor?
@@ -223,7 +217,7 @@ gateway() {
    ## Opens in Qubes-Whonix-Gateway based DispVM instead.
    ## sys-whonix's 'default_dispvm' is not set to 'whonix-ws-14-dvm' by default.
    ## https://github.com/QubesOS/qubes-issues/issues/4363
-   #if [ "$qubes_detected" = "true" ] ; then
+   #if has qubesdb-read ; then
       #qubes_redirect "$@"
       #return 0
    #fi
@@ -233,7 +227,7 @@ gateway() {
 <p>Use ${tb_title} under Workstation to browse the internet.</p>"
    question=""
    button="ok"
-   /usr/libexec/msgcollector/generic_gui_message.py "error" "${title}" "${msg}" "${question}" "${button}"
+   "${MSGCOLLECTOR_PATH:-}"/usr/libexec/msgcollector/generic_gui_message.py "error" "${title}" "${msg}" "${question}" "${button}"
    exit 0
 }
 
@@ -270,17 +264,17 @@ qubes_redirect() {
    msg="\
 <p>The following <u>${input_type}</u> could not be opened.</p>
 
-<p><code><blockquote>${input_object_stripped_and_trimmed}${extra_long_link}</blockquote></code></p>
+<p><code><blockquote>${input_object_html}${extra_long_link}</blockquote></code></p>
 
 <p>Please copy the link to the Workstation and open it there.</p>
 <p>Use ${tb_title} under Workstation to browse the internet.</p>
 
 <p>Debugging information:
 <br></br>link_confirmation_vm_open_tool: <code>${link_confirmation_vm_open_tool}</code>
-<br></br>input_object_stripped_and_trimmed: <code>${input_object_stripped_and_trimmed}</code>
+<br></br>link: <code>${input_object_html}</code>
 <br></br>link_confirmation_vm_open_tool_output: <code>${sanitized_open_tool_output}</code>
 <br></br>link_confirmation_vm_open_tool_exit_code: <u>${link_confirmation_vm_open_tool_exit_code}</u></p>"
-   /usr/libexec/msgcollector/generic_gui_message.py "error" "${title}" "${msg}" "${question}" "${button}"
+   "${MSGCOLLECTOR_PATH:-}"/usr/libexec/msgcollector/generic_gui_message.py "error" "${title}" "${msg}" "${question}" "${button}"
    exit 1
 }
 
@@ -291,11 +285,11 @@ sysmaint_redirect() {
    msg="\
 <p>The following <u>${input_type}</u> could not be opened.</p>
 
-<p><code><blockquote>${input_object_stripped_and_trimmed}${extra_long_link}</blockquote></code></p>
+<p><code><blockquote>${input_object_html}${extra_long_link}</blockquote></code></p>
 
 <p>For security reasons, opening links while booted in '<code>PERSISTENT Mode | SYSMAINT Session</code>' is not supported.</p>
 <p>Ensure a suitable web browser is installed, then reboot into '<code>PERSISTENT Mode | USER Session</code>' or '<code>LIVE Mode | USER Session</code>' to browse the Web.</p>"
-   /usr/libexec/msgcollector/generic_gui_message.py "error" "${title}" "${msg}" "${question}" "${button}"
+   "${MSGCOLLECTOR_PATH:-}"/usr/libexec/msgcollector/generic_gui_message.py "error" "${title}" "${msg}" "${question}" "${button}"
    exit 1
 }
 
@@ -366,10 +360,10 @@ workstation() {
    if [ "${open_in_tool_bin_name_readlink}" = "${self_readlink}" ]; then
       title="Link Confirm Open ERROR"
       msg="<p>The following <b>${input_type}</b> cannot be opened in <u>${open_in_tool_bin_name}</u>, because no browser is installed, that supports open-link-confirmation.</p>
-<p><code><blockquote>${input_object_stripped_and_trimmed}${extra_long_link}</blockquote></code></p>"
+<p><code><blockquote>${input_object_html}${extra_long_link}</blockquote></code></p>"
       question=""
       button="ok"
-      /usr/libexec/msgcollector/generic_gui_message.py "error" "${title}" "${msg}" "${question}" "${button}"
+      "${MSGCOLLECTOR_PATH:-}"/usr/libexec/msgcollector/generic_gui_message.py "error" "${title}" "${msg}" "${question}" "${button}"
       exit 0
    fi
 
@@ -379,14 +373,14 @@ workstation() {
       careful_text="<p>Be careful if <b>${open_in_tool_bin_name}</b> is already running as your activities might get linked.</p>"
    fi
 
-   if [ "${input_object_stripped_and_trimmed}" = "" ] || [ "${input_object_stripped_and_trimmed}" = " " ]; then
+   if [ "${input_object_original}" = "" ] || [ "${input_object_original}" = " " ]; then
       if test -e /usr/share/kicksecure/marker ; then
          skip_open_link_confirmation="1"
          return 0
       else
          title="Confirm Open"
          msg="${careful_text}
-<p>${input_object_stripped_and_trimmed}${extra_long_link}</p>"
+<p>${input_object_html}</p>"
          question="Do you want to open <b>${open_in_tool_bin_name}</b>?"
          button="yesno"
          return 0
@@ -396,7 +390,7 @@ workstation() {
    title="Confirm Open"
    msg="<p>The following <b>${input_type}</b> will be opened in <u>${open_in_tool_bin_name}</u>.</p>
 ${careful_text}
-<p><code><blockquote>${input_object_stripped_and_trimmed}${extra_long_link}</blockquote></code></p>"
+<p><code><blockquote>${input_object_html}${extra_long_link}</blockquote></code></p>"
    question="Continue?"
    button="yesno"
    return 0
@@ -440,7 +434,7 @@ final() {
    else
       if [ "${ask_for_confirmation}" = "1" ]; then
          answer="0"
-         answer="$(/usr/libexec/msgcollector/generic_gui_message.py "warning" "${title}" "${msg}" "${question}" "${button}")"
+         answer="$("${MSGCOLLECTOR_PATH:-}"/usr/libexec/msgcollector/generic_gui_message.py "warning" "${title}" "${msg}" "${question}" "${button}")"
          if [ ! "${answer}" = "16384" ]; then ## Button 'Yes' has not been pressed.
             exit 0
          fi
@@ -451,7 +445,7 @@ final() {
       error_question=""
       error_button="ok"
       error_msg="<p><b><u>ERROR</b></u>: <b>${open_in_tool_bin}</b> does not exist! Please report this bug!</p>"
-      /usr/libexec/msgcollector/generic_gui_message.py "error" "${title}" "${error_msg}" "${error_question}" "${error_button}"
+      "${MSGCOLLECTOR_PATH:-}"/usr/libexec/msgcollector/generic_gui_message.py "error" "${title}" "${error_msg}" "${error_question}" "${error_button}"
       exit 1
    fi
 
