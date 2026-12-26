@@ -5,9 +5,9 @@ confirmation before launching the associated application, to prevent
 accidental or unsafe link openings.
 
 Integrates with msgcollector to display graphical confirmation and error
-dialogs. Uses helper-scripts' sanitize-string to strip potentially malicious
-Unicode or HTML input, trims displayed addresses to 128 characters, and logs
-diagnostic information through msgcollector.
+dialogs. Shows the exact address: HTML is displayed as text, and control and
+non-ASCII characters are percent-encoded. Only the first 10000 bytes are
+shown. A warning is shown above a long address.
 
 Detects execution context:
 * On Kicksecure and Whonix-Workstation systems, links can be opened after
